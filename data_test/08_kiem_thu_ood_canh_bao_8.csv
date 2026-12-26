@@ -1,0 +1,9 @@
+﻿order_id,order_month,shoe_type,payment_method,ordered_size,usual_size,size_diff,customer_return_rate,customer_past_orders,order_price,shipping_km,discount_pct,is_new_customer,product_rating,bought_same_model
+OOD01,T5,Boots,COD,45,41,4,0.4,5,8500000,35.0,10,0,4.2,0
+OOD02,T4,Sneaker,COD,41,40,1,0.25,4,120000,320.0,45,0,1.8,0
+OOD03,T3,Running,COD,40,40,0,0.6,0,1250000,15.0,10,1,4.0,1
+OOD04,T6,Sandals,EWallet,34,35,1,0.1,12,450000,5.0,5,0,4.6,1
+OOD05,T2,Loafers,BankTransfer,42,37,5,0.2,45,2200000,12.0,0,0,4.4,0
+OOD06,T4,Sneaker,COD,40,40,0,0.15,8,1150000,12.0,7,0,4.3,1
+OOD07,T1,Boots,COD,43,43,0,0.35,0,2600000,180.0,35,1,2.3,0
+OOD08,T5,Sneaker,EWallet,39,39,0,0.05,10,980000,8.0,0,0,4.9,1

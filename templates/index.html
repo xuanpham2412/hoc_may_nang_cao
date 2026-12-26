@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ShoeGuard — Dự đoán Rủi ro Hoàn trả Đơn hàng Giày</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <div>
+        <h1>Dự đoán Rủi ro Hoàn trả Đơn hàng Giày — ShoeGuard</h1>
+        <p>Mô hình chính: <strong>{{ summary.primary_model }}</strong> (θ* = {{ "%.2f"|format(summary.primary_threshold) }}) • Đối chiếu: CatBoost, XGBoost &amp; Random Forest • Giải thích SHAP</p>
+      </div>
+      <nav class="tabs">
+        <button class="tab-btn active" onclick="switchTab('tab-predict', this)">1. Dự đoán đơn hàng</button>
+        <button class="tab-btn" onclick="switchTab('tab-eval', this)">2. Đánh giá mô hình</button>
+        <button class="tab-btn" onclick="switchTab('tab-roi', this)">3. Tổng quan &amp; ROI</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- ==================== TAB 1: DỰ ĐOÁN ĐƠN HÀNG & SÀNG LỌC LÔ ==================== -->
+    <section id="tab-predict" class="tab-pane active">
+      <div class="card">
+        <div class="toolbar">
+          <div class="field" style="flex:1.4; min-width:230px;">
+            <label for="order_select">Chọn nhanh Đơn hàng / Kịch bản mẫu</label>
+            <select id="order_select" onchange="onSelectOrder()">
+              {% for o in orders %}
+              <option value="{{ loop.index0 }}" {% if loop.index0 == 1 %}selected{% endif %}>{{ o.title }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field" style="flex:0.85; min-width:170px;">
+            <label for="model_select">Mô hình dự đoán</label>
+            <select id="model_select" onchange="onModelChange()">
+              {% for m in summary.models_available %}
+              <option value="{{ m }}" {% if m == summary.primary_model %}selected{% endif %}>
+                {{ m }}{% if m == summary.primary_model %} ★{% endif %}
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field" style="flex:1.15; min-width:220px;">
+            <label>Hoặc Upload lô đơn (.csv / .xlsx)
+              <a href="/download_sample?fmt=csv" class="mini-link">Mẫu CSV</a>
+              <a href="/download_sample?fmt=xlsx" class="mini-link">Excel</a>
+            </label>
+            <div class="row-gap">
+              <input type="file" id="batch_file" accept=".csv,.xlsx,.xls" onchange="onBatchFilePicked()" />
+              <button type="button" class="btn" id="btn_screen" onclick="uploadBatch(false)">Sàng lọc</button>
+            </div>
+          </div>
+        </div>
+        <div id="batch_notice" class="batch-notice" style="display:none;"></div>
+
+        <details class="edit-panel">
+          <summary>Xem / Chỉnh sửa thử thông số đơn hàng đang chọn (13 đặc trưng ngành giày)</summary>
+          <div class="form-grid">
+            <div class="field">
+              <label>Loại giày</label>
+              <select id="f_shoe_type" onchange="predictNow()">
+                <option value="Sneaker">Sneaker (Giày thể thao)</option>
+                <option value="Sandals">Sandals (Dép / Sandal)</option>
+                <option value="Boots">Boots (Giày cổ cao)</option>
+                <option value="Loafers">Loafers (Giày lười / Giày da)</option>
+                <option value="Running">Running (Giày chạy bộ)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Thanh toán</label>
+              <select id="f_payment_method" onchange="predictNow()">
+                <option value="COD">COD (Nhận hàng)</option>
+                <option value="BankTransfer">Chuyển khoản</option>
+                <option value="EWallet">Ví điện tử</option>
+              </select>
+            </div>
+            <div class="field"><label>Size đặt mua</label><input type="number" id="f_ordered_size" min="34" max="46" onchange="predictNow()" /></div>
+            <div class="field"><label>Size thường dùng</label><input type="number" id="f_usual_size" min="34" max="46" onchange="predictNow()" /></div>
+            <div class="field"><label>Giá trị đơn (VNĐ)</label><input type="number" id="f_order_price" min="100000" max="20000000" step="50000" onchange="predictNow()" /></div>
+            <div class="field"><label>Tỷ lệ từng hoàn (%)</label><input type="number" id="f_return_rate_pct" min="0" max="100" step="1" onchange="predictNow()" /></div>
+            <div class="field"><label>Số đơn đã mua trước</label><input type="number" id="f_past_orders" min="0" max="200" step="1" onchange="predictNow()" /></div>
+            <div class="field"><label>Khoảng cách giao (km)</label><input type="number" id="f_shipping_km" min="0.5" max="2000" step="1" onchange="predictNow()" /></div>
+            <div class="field"><label>Mức giảm giá (%)</label><input type="number" id="f_discount_pct" min="0" max="90" step="5" onchange="predictNow()" /></div>
+            <div class="field"><label>Đánh giá SP (1–5 ★)</label><input type="number" id="f_product_rating" min="1" max="5" step="0.1" onchange="predictNow()" /></div>
+            <div class="field">
+              <label>Đã mua cùng mẫu</label>
+              <select id="f_bought_same_model" onchange="predictNow()">
+                <option value="0">0 - Chưa từng mua</option>
+                <option value="1">1 - Đã từng mua</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="f_size_diff">Chênh lệch size</label>
+              <input type="number" id="f_size_diff" min="0" max="12" step="1" value="0" onchange="onSizeDiffEdited()" />
+            </div>
+            <div class="field">
+              <label for="f_is_new_customer">Khách hàng mới</label>
+              <select id="f_is_new_customer" onchange="onIsNewEdited()">
+                <option value="0">0 - Khách cũ (&gt;2 đơn)</option>
+                <option value="1">1 - Khách mới (≤2 đơn)</option>
+              </select>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <!-- KẾT QUẢ DỰ ĐOÁN NỔI BẬT -->
+      <div id="result_card" class="card result-card">
+        <div class="res-head">
+          <div>
+            <div class="res-sub"><span id="current_order_title">Đơn hàng</span><span id="ood_badge" class="ood-badge" style="display:none;">OOD</span></div>
+            <div class="res-title" id="res_conclusion">--</div>
+          </div>
+          <div class="res-score">
+            <span class="prob-big" id="res_prob">--%</span>
+            <span class="res-sub" id="res_formula">--</span>
+          </div>
+        </div>
+        <div class="bar-track"><div id="gauge_fill" class="bar-fill"></div></div>
+        <div class="warn-wrap">
+          <div class="warn-label">Các yếu tố cảnh báo &amp; nhận diện rủi ro:</div>
+          <ul id="warn_list" class="warn-list"></ul>
+          <div class="action-line"><strong>Đề xuất xử lý:</strong> <span id="res_action">--</span></div>
+        </div>
+
+        <div class="shap-box">
+          <div class="shap-head">
+            <span class="warn-label" style="margin:0;">Giải thích nguyên nhân dự đoán (SHAP cục bộ — Top yếu tố)</span>
+            <span id="shap_meta" class="muted">--</span>
+          </div>
+          <div id="shap_rows" class="shap-rows"></div>
+          <div id="cmp_pills" class="cmp-pills"></div>
+        </div>
+      </div>
+
+      <!-- BẢNG SÀNG LỌC HÀNG LOẠT -->
+      <div class="card" id="batch_card">
+        <div class="card-head">
+          <div>
+            <h2>Danh sách Sàng lọc Hàng loạt (Xếp đơn nguy cơ cao lên đầu)</h2>
+            <span id="batch_summary" class="muted"></span>
+          </div>
+          <div class="row-gap">
+            <select id="batch_filter" onchange="renderBatchTable()" style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12.5px;">
+              <option value="all">Tất cả đơn</option>
+              <option value="high">Chỉ đơn nguy cơ (≥ θ)</option>
+              <option value="ood">Chỉ đơn OOD</option>
+            </select>
+            <button type="button" class="btn-outline" onclick="loadQuickSource('sample_20')">20 đơn mẫu</button>
+            <button type="button" class="btn-outline" onclick="loadQuickSource('final_1000')">1.000 Holdout</button>
+            <a class="mini-link" onclick="exportBatch('csv')">Xuất CSV</a>
+            <a class="mini-link" onclick="exportBatch('xlsx')">Xuất Excel</a>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th>Mã đơn</th>
+                <th>Sản phẩm</th>
+                <th>Size (Đặt/Chuẩn)</th>
+                <th>Thanh toán</th>
+                <th>Giá trị</th>
+                <th>Xác suất hoàn</th>
+                <th>Ưu tiên</th>
+              </tr>
+            </thead>
+            <tbody id="batch_tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: ĐÁNH GIÁ MÔ HÌNH ==================== -->
+    <section id="tab-eval" class="tab-pane">
+      <div class="kpi-strip">
+        <div class="kpi-box">
+          <span class="k">Chia phân tầng (Chống rò rỉ)</span>
+          <span class="v">{{ summary.n_train }} Train • {{ summary.n_val }} Val • {{ summary.n_final }} Holdout</span>
+          <span class="s">Tách biệt hoàn toàn dữ liệu kiểm thử cuối</span>
+        </div>
+        <div class="kpi-box">
+          <span class="k">Mô hình đề xuất (Validation ROC-AUC)</span>
+          <span class="v">{{ summary.primary_model }} ({{ "%.4f"|format(summary.best_val_auc) }})</span>
+          <span class="s">Ngưỡng Val F1: θ* = {{ "%.2f"|format(summary.primary_threshold) }}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="k">Kiểm chứng toàn vẹn &amp; Gradient Check</span>
+          <span class="v ok" id="lbl_grad">{{ summary.checks_passed }}/{{ summary.checks_total }} ĐẠT • {{ summary.sandbox.grad_check.max_error }}</span>
+          <span class="s" id="lbl_best_ep">MLP Sandbox Best: Ep {{ summary.sandbox.best_epoch }} / {{ summary.sandbox.epochs_ran }}</span>
+        </div>
+      </div>
+
+      <!-- BẢNG SO SÁNH 3 MÔ HÌNH CHỌN LỌC -->
+      <div class="card">
+        <div class="card-head">
+          <h2>So sánh Mô hình Đề xuất với XGBoost &amp; Random Forest (Final Holdout {{ summary.n_final }} đơn)</h2>
+          <span class="muted">Tinh chọn Random Forest + 2 thuật toán Gradient Boosting hiệu quả nhất (CatBoost &amp; XGBoost)</span>
+        </div>
+        <div class="table-wrap">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th style="text-align:left;">Thuật toán</th>
+                <th>Ngưỡng</th>
+                <th>Accuracy</th>
+                <th>Precision</th>
+                <th>Recall</th>
+                <th>F1-Score</th>
+                <th>ROC-AUC</th>
+                <th>PR-AUC</th>
+                <th>FN (Bỏ sót)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in summary.comparison_rows %}
+              <tr class="{% if r.highlight %}row-hi{% endif %}">
+                <td style="text-align:left;">{{ r.name }}</td>
+                <td>{{ "%.2f"|format(r.threshold) }}</td>
+                <td>{{ r.accuracy }}%</td>
+                <td>{{ r.precision }}%</td>
+                <td>{{ r.recall }}%</td>
+                <td>{{ r.f1 }}%</td>
+                <td><strong>{{ "%.4f"|format(r.roc_auc) }}</strong></td>
+                <td>{{ "%.4f"|format(r.pr_auc) }}</td>
+                <td><strong>{{ r.fn }}</strong></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- BIỂU ĐỒ LOSS + MA TRẬN NHẦM LẪN & NGƯỠNG θ -->
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h2>Đường cong học tập MLP NumPy (Train vs Validation Loss)</h2>
+            <span class="muted">{{ summary.sandbox.architecture }}</span>
+          </div>
+          <canvas id="lossCanvas" class="chart-cv" width="460" height="235"></canvas>
+          <div class="retrain-row">
+            <div class="field"><label>Tốc độ học (lr)</label><input type="number" id="rt_lr" step="0.005" min="0.002" max="0.2" value="{{ summary.sandbox.lr }}" /></div>
+            <div class="field"><label>Max Epochs</label><input type="number" id="rt_ep" step="20" min="20" max="250" value="{{ summary.sandbox.epochs }}" /></div>
+            <button type="button" class="btn" id="btn_retrain" onclick="retrainModel()">Huấn luyện lại</button>
+          </div>
+          <div id="rt_status" class="muted" style="margin-top:8px;"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Ma trận nhầm lẫn &amp; Điều chỉnh Ngưỡng θ</h2>
+          </div>
+          <div class="row-gap" style="margin-bottom:10px;">
+            <div class="field" style="flex:1;">
+              <label for="eval_model">Mô hình</label>
+              <select id="eval_model" onchange="onEvalModelChange()">
+                {% for m in summary.models_available %}
+                <option value="{{ m }}" {% if m == summary.primary_model %}selected{% endif %}>{{ m }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="field" style="flex:1;">
+              <label for="eval_split">Tập đánh giá</label>
+              <select id="eval_split" onchange="updateConfusionMatrix()">
+                <option value="final">Final Holdout (1.000 đơn)</option>
+                <option value="val">Validation (600 đơn)</option>
+              </select>
+            </div>
+          </div>
+          <div class="field" style="margin-bottom:14px;">
+            <label>Ngưỡng quyết định θ: <strong id="lbl_thr" style="color:#2563eb;">{{ "%.2f"|format(summary.primary_threshold) }}</strong> <span class="muted">(Hạ ngưỡng giúp giảm đơn hoàn bị bỏ sót FN)</span></label>
+            <input type="range" id="f_thr" min="0.10" max="0.80" step="0.01" value="{{ "%.2f"|format(summary.primary_threshold) }}" oninput="updateConfusionMatrix()" />
+          </div>
+          <div class="cm-grid">
+            <div class="cm tn"><strong id="cm_tn">--</strong>TN (Đúng không hoàn)</div>
+            <div class="cm fp"><strong id="cm_fp">--</strong>FP (Cảnh báo nhầm)</div>
+            <div class="cm fn"><strong id="cm_fn">--</strong>FN (Bỏ sót hoàn)</div>
+            <div class="cm tp"><strong id="cm_tp">--</strong>TP (Bắt đúng hoàn)</div>
+          </div>
+          <div class="mini-kpis">
+            <div><span>Accuracy</span><strong id="k_acc">--</strong></div>
+            <div><span>Precision</span><strong id="k_prec">--</strong></div>
+            <div><span>Recall</span><strong id="k_rec" style="color:#dc2626;">--</strong></div>
+            <div><span>F1-Score</span><strong id="k_f1" style="color:#059669;">--</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <details class="card">
+        <summary style="cursor:pointer;font-size:13.5px;font-weight:700;color:#0f2942;">Xem thêm: Global SHAP (Top đặc trưng toàn cục) &amp; Tham số Optuna</summary>
+        <div class="grid-2" style="margin-top:14px;">
+          <div>
+            <div class="warn-label">Top yếu tố ảnh hưởng toàn cục — Mean |SHAP| ({{ summary.primary_model }})</div>
+            <div class="reason-rows" style="margin-top:8px;">
+              {% set max_shap = summary.dashboard.global_shap[0].mean_abs_shap if summary.dashboard.global_shap else 1.0 %}
+              {% for item in summary.dashboard.global_shap %}
+              <div class="reason-item">
+                <span>{{ item.feature }}</span>
+                <div class="reason-track"><div class="reason-fill" style="width:{{ "%.1f"|format((item.mean_abs_shap / max_shap) * 100) }}%;"></div></div>
+                <strong style="text-align:right;">{{ "%.3f"|format(item.mean_abs_shap) }}</strong>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+          <div>
+            <div class="warn-label">Kết quả tối ưu siêu tham số Optuna (15 trials/mô hình · Validation AUC)</div>
+            <ul class="warn-list" style="margin-top:8px;">
+              {% for m_name, opt in summary.dashboard.optuna.items() %}
+              <li><strong>{{ m_name }}</strong>: Val ROC-AUC = <strong>{{ "%.4f"|format(opt.best_val_auc) }}</strong></li>
+              {% endfor %}
+            </ul>
+            <p class="muted" style="margin-top:8px;">Đã kiểm chứng không dùng các cột hậu kiểm (<code>return_reason</code>, <code>order_month</code>) trong tập huấn luyện.</p>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- ==================== TAB 3: TỔNG QUAN & HIỆU QUẢ KINH DOANH (ROI) ==================== -->
+    <section id="tab-roi" class="tab-pane">
+      <div class="kpi-strip-4">
+        <div class="kpi-box">
+          <span class="k">Tổng số đơn (Mô phỏng)</span>
+          <span class="v">{{ "{:,}".format(summary.n_total_all).replace(",", ".") }}</span>
+          <span class="s">3.000 gốc + 1.000 Final Holdout</span>
+        </div>
+        <div class="kpi-box">
+          <span class="k">Đơn hàng hoàn trả</span>
+          <span class="v warn">{{ "{:,}".format(summary.pos_total_all).replace(",", ".") }}</span>
+          <span class="s">{{ summary.pos_rate_all }}% tổng số đơn</span>
+        </div>
+        <div class="kpi-box">
+          <span class="k">Đơn gắn cờ rủi ro (Holdout)</span>
+          <span class="v">{{ summary.flagged_final }} / {{ summary.n_final }}</span>
+          <span class="s">{{ summary.primary_model }} tại θ* = {{ "%.2f"|format(summary.primary_threshold) }}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="k">Chi phí hoàn ước tính (50k/đơn)</span>
+          <span class="v">{{ "%.2f"|format((summary.pos_total_all * 50000) / 1000000) }} triệu</span>
+          <span class="s">VNĐ trên toàn bộ dữ liệu mô phỏng</span>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h2>Tỷ lệ hoàn trả theo tháng (T1 – T6)</h2>
+            <span class="muted">Dữ liệu mô phỏng (n = 3.000)</span>
+          </div>
+          <canvas id="monthCanvas" class="chart-cv" width="460" height="230"></canvas>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h2>Nguyên nhân hoàn trả giày (n = {{ summary.dashboard.total_returned_raw }})</h2>
+            <span class="muted">Hậu kiểm (không đưa vào đầu vào mô hình)</span>
+          </div>
+          <div class="reason-rows">
+            {% set top_cnt = summary.dashboard.return_reasons[0].count if summary.dashboard.return_reasons else 1 %}
+            {% for r in summary.dashboard.return_reasons %}
+            <div class="reason-item">
+              <span>{{ r.reason }}</span>
+              <div class="reason-track"><div class="reason-fill {% if loop.first %}top{% endif %}" style="width:{{ "%.1f"|format((r.count / top_cnt) * 100) }}%;"></div></div>
+              <strong style="text-align:right;">{{ "%.1f"|format(r.pct_of_returns * 100) }}% ({{ r.count }})</strong>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      <!-- MÔ PHỎNG HIỆU QUẢ KINH TẾ -->
+      <div class="card">
+        <div class="card-head">
+          <h2>Mô phỏng Hiệu quả Kinh tế khi Áp dụng Mô hình (ROI)</h2>
+          <span class="muted">Thay đổi các thông số giả định để ước lượng chi phí tiết kiệm</span>
+        </div>
+        <div class="roi-grid">
+          <div class="field"><label>Số đơn hàng / tháng</label><input type="number" id="roi_orders" min="100" max="100000" step="500" value="6000" oninput="calcRoi()" /></div>
+          <div class="field"><label>Tỷ lệ hoàn ban đầu (%)</label><input type="number" id="roi_base" min="1" max="60" step="0.5" value="20.3" oninput="calcRoi()" /></div>
+          <div class="field"><label>Mức giảm hoàn giả định (%)</label><input type="number" id="roi_red" min="1" max="80" step="1" value="35" oninput="calcRoi()" /></div>
+          <div class="field"><label>Chi phí 1 đơn hoàn (VNĐ)</label><input type="number" id="roi_cost" min="5000" max="500000" step="5000" value="50000" oninput="calcRoi()" /></div>
+          <div class="field"><label>Phí gọi xác nhận / cảnh báo</label><input type="number" id="roi_alert_cost" min="0" max="50000" step="1000" value="3000" oninput="calcRoi()" /></div>
+        </div>
+
+        <div class="roi-result">
+          <div>
+            <div class="muted">Trước khi áp dụng: <strong id="roi_before_n" style="color:#0f2942;">--</strong></div>
+            <div class="muted" style="margin-top:6px;">Sau khi áp dụng: <strong id="roi_after_n" style="color:#059669;">--</strong></div>
+            <div class="muted" style="margin-top:6px;">Ngăn chặn được: <strong id="roi_prev_n" style="color:#2563eb;">--</strong></div>
+          </div>
+          <div class="cost-bar-wrap">
+            <div>
+              <div class="muted">Chi phí hoàn trước áp dụng: <strong id="roi_before_c">--</strong></div>
+              <div class="cost-bar-track"><div id="roi_bar_before" class="cost-bar-fill" style="width:100%;background:#dc2626;"></div></div>
+            </div>
+            <div>
+              <div class="muted">Chi phí sau áp dụng (+ can thiệp): <strong id="roi_after_c">--</strong></div>
+              <div class="cost-bar-track"><div id="roi_bar_after" class="cost-bar-fill" style="width:65%;background:#059669;"></div></div>
+            </div>
+          </div>
+          <div style="text-align:right;">
+            <span class="muted">Tiết kiệm ròng ước tính / tháng</span>
+            <div class="savings-big" id="roi_net_month">--</div>
+            <span class="muted" id="roi_net_year">-- / năm</span>
+          </div>
+        </div>
+        <p class="muted" style="margin-top:10px;">
+          <strong>Lưu ý học thuật:</strong> Khả năng dự đoán đúng của mô hình không đồng nghĩa trực tiếp với khả năng ngăn chặn hoàn trả; hiệu quả tiết kiệm thực tế cần kiểm chứng qua thử nghiệm đối chứng (A/B Testing).
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    window.INITIAL_ORDERS = {{ orders | tojson }};
+    window.SUMMARY = {{ summary | tojson }};
+  </script>
+  <script src="/static/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+{
+  "split_index_overlap": false,
+  "all_rows_partitioned": true,
+  "metadata_excluded_from_features": true,
+  "train_only_scaler_verified": true,
+  "serialization_predictions_equal": true,
+  "unknown_category_prediction_finite": true,
+  "independent_final_features_disjoint": true,
+  "selected_model": "CatBoost",
+  "test_metrics": {
+    "accuracy": 0.756,
+    "roc_auc": 0.7734097967767969,
+    "average_precision": 0.4934790403750171,
+    "brier_score": 0.1339678915460152,
+    "log_loss": 0.42694116028038187,
+    "f1": 0.5040650406504065,
+    "precision": 0.43356643356643354,
+    "recall": 0.6019417475728155,
+    "confusion_matrix": [
+      [
+        632,
+        162
+      ],
+      [
+        82,
+        124
+      ]
+    ]
+  },
+  "deterministic_retraining_metrics_equal_within_1e_minus12": true
+}

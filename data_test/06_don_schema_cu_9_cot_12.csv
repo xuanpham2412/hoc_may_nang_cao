@@ -1,0 +1,13 @@
+﻿shoe_type,size,payment_method,customer_return_rate,customer_past_orders,order_price,shipping_km,discount_pct,is_new_customer
+Sneaker,39,BankTransfer,0.15,10,920000,11.5,5,0
+Running,42,COD,0.34,5,1340000,28.0,20,0
+Boots,38,BankTransfer,0.28,6,1650000,19.5,15,0
+Sandals,37,COD,0.19,7,520000,14.0,10,0
+Sneaker,40,COD,0.22,4,850000,15.0,15,0
+Running,41,BankTransfer,0.06,12,1150000,6.2,5,0
+Running,42,EWallet,0.0,0,1280000,7.1,0,1
+Boots,41,COD,0.72,2,1890000,42.0,30,1
+Running,37,COD,0.48,2,1560000,31.0,15,1
+Sneaker,37,BankTransfer,0.05,19,790000,5.4,5,0
+Sneaker,42,COD,0.64,1,1420000,36.5,20,1
+Loafers,41,COD,0.18,2,1120000,22.0,10,1

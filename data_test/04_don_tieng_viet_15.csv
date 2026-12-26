@@ -1,0 +1,16 @@
+﻿Mã đơn,Tháng,Loại giày,Phương thức thanh toán,Size giày đặt mua,Size thường dùng,Chênh lệch size,Tỷ lệ hoàn trước đây (%),Số đơn đã mua trước đây,Giá trị đơn hàng (VNĐ),Khoảng cách giao (km),Mức giảm giá (%),Loại khách hàng,Đánh giá sản phẩm,Đã mua cùng mẫu
+VN001,T6,Giày thể thao,Chuyển khoản,39,40,1,15.0,10,920000,11.5,5,Khách cũ,4.3,Chưa mua
+VN002,T2,Giày chạy bộ,Thanh toán khi nhận hàng,42,42,0,34.0,5,1340000,28.0,20,Khách cũ,3.8,Chưa mua
+VN003,T3,Giày cổ cao,Chuyển khoản,38,38,0,28.0,6,1650000,19.5,15,Khách cũ,3.9,Chưa mua
+VN004,T4,Dép / Sandal,Thanh toán khi nhận hàng,37,36,1,19.0,7,520000,14.0,10,Khách cũ,4.0,Đã mua
+VN005,T4,Giày thể thao,Thanh toán khi nhận hàng,40,39,1,22.0,4,850000,15.0,15,Khách cũ,4.1,Chưa mua
+VN006,T1,Giày chạy bộ,Chuyển khoản,41,41,0,6.0,12,1150000,6.2,5,Khách cũ,4.7,Đã mua
+VN007,T1,Giày chạy bộ,Ví điện tử,42,42,0,0.0,0,1280000,7.1,0,Khách mới,4.8,Chưa mua
+VN008,T5,Giày cổ cao,Thanh toán khi nhận hàng,41,38,3,72.0,2,1890000,42.0,30,Khách mới,3.2,Chưa mua
+VN009,T4,Giày chạy bộ,Thanh toán khi nhận hàng,37,40,3,48.0,2,1560000,31.0,15,Khách mới,3.5,Chưa mua
+VN010,T2,Giày thể thao,Chuyển khoản,37,37,0,5.0,19,790000,5.4,5,Khách cũ,4.6,Đã mua
+VN011,T4,Giày thể thao,Thanh toán khi nhận hàng,42,40,2,64.0,1,1420000,36.5,20,Khách mới,3.4,Chưa mua
+VN012,T5,Giày lười,Thanh toán khi nhận hàng,41,41,0,18.0,2,1120000,22.0,10,Khách mới,4.2,Chưa mua
+VN013,T3,Giày thể thao,Thanh toán khi nhận hàng,40,38,2,69.0,1,1180000,62.0,15,Khách mới,3.0,Chưa mua
+VN014,T3,Giày lười,Ví điện tử,40,40,0,8.0,22,980000,8.0,0,Khách cũ,4.9,Đã mua
+VN015,T6,Dép / Sandal,Chuyển khoản,39,39,0,10.0,9,460000,9.5,10,Khách cũ,4.5,Chưa mua

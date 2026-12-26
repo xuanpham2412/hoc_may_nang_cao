@@ -1,0 +1,4 @@
+﻿order_id,order_month,shoe_type,payment_method,ordered_size,usual_size,size_diff,customer_return_rate,customer_past_orders,order_price,shipping_km,discount_pct,is_new_customer,product_rating,bought_same_model
+DH001,T6,Sneaker,BankTransfer,39,40,9,0.15,10,920000,11.5,5,0,4.3,0
+DH002,T2,Running,COD,42,42,0,0.34,5,1340000,28.0,20,0,3.8,0
+DH003,T3,Boots,BankTransfer,38,38,0,0.28,6,1650000,19.5,15,0,3.9,0
