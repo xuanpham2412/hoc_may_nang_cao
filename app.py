@@ -52,9 +52,12 @@ VERIFICATION_PATH = MODELS_DIR / "verification.json"
 
 SAMPLE_CSV_PATH = DATA_DIR / "sample_20_orders.csv"
 SAMPLE_XLSX_PATH = DATA_DIR / "sample_20_orders.xlsx"
+LEGACY_SAMPLE_PATH = BASE_DIR / "data_test" / "10_don_shoe_return_risk_20.csv"
+LEGACY_METRICS_PATH = BASE_DIR.parent / "shoe-return-risk" / "models" / "model_metrics.json"
 TRAIN_CSV_PATH = DATA_DIR / "train.csv"
 VAL_CSV_PATH = DATA_DIR / "validation.csv"
 TEST_CSV_PATH = DATA_DIR / "test.csv"
+RAW_CSV_PATH = DATA_DIR / "raw" / "shoe_orders.csv"
 
 app = Flask(__name__)
 
@@ -79,6 +82,15 @@ TRAIN_BOUNDS: dict[str, Any] = REVISION_RESULTS.get("eda", {}).get("train_bounds
 _TRAIN_DF = pd.read_csv(TRAIN_CSV_PATH)
 _VAL_DF = pd.read_csv(VAL_CSV_PATH)
 _TEST_DF = pd.read_csv(TEST_CSV_PATH)
+_RAW_DF = pd.read_csv(RAW_CSV_PATH) if RAW_CSV_PATH.exists() else pd.concat([_TRAIN_DF, _VAL_DF], ignore_index=True)
+_ALL_DF = pd.concat([_RAW_DF, _TEST_DF], ignore_index=True)
+_VIZ_DATASETS: dict[str, pd.DataFrame] = {
+    "raw": _RAW_DF,
+    "train": _TRAIN_DF,
+    "val": _VAL_DF,
+    "test": _TEST_DF,
+    "all": _ALL_DF,
+}
 _SHAP_BG_DF = _TRAIN_DF.loc[:, MODEL_FEATURES].sample(n=min(150, len(_TRAIN_DF)), random_state=42)
 
 # Tiền xử lý sẵn cho Sandbox Huấn luyện lại MLP NumPy (< 0.3s mỗi lần retrain)
@@ -213,11 +225,10 @@ def _normalize_single_features(raw: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _build_model_comparison_rows() -> list[dict[str, Any]]:
-    """Tạo bảng đối chiếu trên Final Holdout (n=1.000) cho 3 mô hình giữ lại: Random Forest, XGBoost & CatBoost."""
+def _build_model_rows(ordered_names: list[str]) -> list[dict[str, Any]]:
+    """Tạo bảng chỉ số đánh giá trên Final Holdout (n=1.000) theo danh sách mô hình."""
     rows: list[dict[str, Any]] = []
     models_dict = MODEL_METRICS.get("models", {})
-    ordered_names = ["Random Forest", "XGBoost", "CatBoost"]
     for name in ordered_names:
         if name not in models_dict:
             continue
@@ -241,6 +252,35 @@ def _build_model_comparison_rows() -> list[dict[str, Any]]:
             }
         )
     return rows
+
+
+def _build_model_comparison_rows() -> list[dict[str, Any]]:
+    """Tạo bảng đối chiếu trên Final Holdout (n=1.000) cho 3 mô hình giữ lại: Random Forest, XGBoost & CatBoost."""
+    return _build_model_rows(["Random Forest", "XGBoost", "CatBoost"])
+
+
+def _load_legacy_baseline() -> dict[str, Any] | None:
+    """Đọc chỉ số bản demo gốc shoe-return-risk (9 đặc trưng, Logistic Regression) nếu có."""
+    if not LEGACY_METRICS_PATH.exists():
+        return None
+    legacy = _load_json(LEGACY_METRICS_PATH)
+    if not legacy:
+        return None
+    cm = legacy.get("confusion_matrix") or [[0, 0], [0, 0]]
+    total = max(1, sum(sum(r) for r in cm))
+    acc = (cm[0][0] + cm[1][1]) / total
+    return {
+        "name": f"Bản gốc shoe-return-risk ({legacy.get('model', 'Logistic Regression')}, 9 cột)",
+        "threshold": round(float(legacy.get("classification_threshold", 0.5)), 2),
+        "accuracy": round(acc * 100, 1),
+        "precision": round(float(legacy.get("precision", 0.0)) * 100, 1),
+        "recall": round(float(legacy.get("recall", 0.0)) * 100, 1),
+        "f1": round(float(legacy.get("f1", 0.0)) * 100, 1),
+        "roc_auc": round(float(legacy.get("roc_auc", 0.0)), 4),
+        "fn": int(cm[1][0]),
+        "train_rows": int(legacy.get("train_rows", 2400)),
+        "test_rows": int(legacy.get("test_rows", 600)),
+    }
 
 
 def _build_initial_summary() -> dict[str, Any]:
@@ -296,6 +336,9 @@ def _build_initial_summary() -> dict[str, Any]:
         "checks_passed": passed_checks,
         "checks_total": len(checks),
         "comparison_rows": _build_model_comparison_rows(),
+        "all_model_rows": _build_model_rows(MODEL_CANDIDATE_ORDER),
+        "legacy_baseline": _load_legacy_baseline(),
+        "viz_default": _compute_viz_payload("raw", "all", "all"),
         "models_available": [m for m in DEMO_MODEL_ORDER if m in CANDIDATE_MODELS],
         "model_thresholds": {m: _model_threshold(m) for m in DEMO_MODEL_ORDER if m in CANDIDATE_MODELS},
         "eval_bundle": EVAL_BUNDLE,
@@ -313,9 +356,13 @@ def _build_initial_summary() -> dict[str, Any]:
             "architecture": sandbox.get("architecture", "[19 → 24 → 12 → 1]"),
         },
         "dashboard": {
+            "n_raw": n_raw,
+            "pos_raw": pos_raw,
+            "pos_rate_raw": round(pos_raw / max(1, n_raw) * 100, 1),
             "monthly_stats": eda.get("monthly_stats", []),
             "return_reasons": eda.get("return_reasons", {}).get("overall", []),
             "total_returned_raw": int(eda.get("return_reasons", {}).get("total_returned", pos_raw)),
+            "categorical_return_rates": eda.get("categorical_return_rates", {}),
             "global_shap": global_shap,
             "optuna": {
                 k: {
@@ -326,6 +373,202 @@ def _build_initial_summary() -> dict[str, Any]:
                 if k in DEMO_MODEL_ORDER
             },
         },
+    }
+
+
+_VIZ_NUM_COLS = [
+    "size_diff",
+    "customer_return_rate",
+    "bought_same_model",
+    "product_rating",
+    "shipping_km",
+    "discount_pct",
+    "is_new_customer",
+    "customer_past_orders",
+    "usual_size",
+    "ordered_size",
+    "order_price",
+]
+
+_VIZ_SHORT_LABELS = {
+    "size_diff": "Lệch size",
+    "customer_return_rate": "TL hoàn cũ",
+    "bought_same_model": "Mua lại mẫu",
+    "product_rating": "Đánh giá ★",
+    "shipping_km": "Khoảng cách",
+    "discount_pct": "Giảm giá %",
+    "is_new_customer": "Khách mới",
+    "customer_past_orders": "Số đơn cũ",
+    "usual_size": "Size chuẩn",
+    "ordered_size": "Size đặt",
+    "order_price": "Giá đơn",
+    "returned": "Hoàn đơn",
+}
+
+
+def _group_return_stats(df: pd.DataFrame, group_series: pd.Series, order: list[str] | None = None) -> list[dict[str, Any]]:
+    if df.empty:
+        return []
+    tmp = pd.DataFrame({"group": group_series.astype(str), "returned": df["returned"].astype(int)})
+    agg = (
+        tmp.groupby("group", sort=False)["returned"]
+        .agg(count="count", positives="sum", return_rate="mean")
+        .reset_index()
+    )
+    if order:
+        rank = {k: i for i, k in enumerate(order)}
+        agg["_rank"] = agg["group"].map(lambda x: rank.get(x, 999))
+        agg = agg.sort_values(["_rank", "return_rate"], ascending=[True, False]).drop(columns=["_rank"])
+    else:
+        agg = agg.sort_values("return_rate", ascending=False)
+    return [
+        {
+            "label": str(r["group"]),
+            "count": int(r["count"]),
+            "positives": int(r["positives"]),
+            "return_rate_pct": round(float(r["return_rate"]) * 100.0, 1),
+        }
+        for _, r in agg.iterrows()
+    ]
+
+
+def _compute_viz_payload(dataset_key: str = "raw", shoe_type: str = "all", payment_method: str = "all") -> dict[str, Any]:
+    df = _VIZ_DATASETS.get(dataset_key, _RAW_DF)
+    if shoe_type and shoe_type != "all":
+        df = df[df["shoe_type"] == shoe_type]
+    if payment_method and payment_method != "all":
+        df = df[df["payment_method"] == payment_method]
+
+    n_rows = int(len(df))
+    if n_rows == 0:
+        return {
+            "dataset": dataset_key,
+            "shoe_type": shoe_type,
+            "payment_method": payment_method,
+            "kpis": {
+                "total": 0,
+                "returned_count": 0,
+                "return_rate_pct": 0.0,
+                "size_mismatch_pct": 0.0,
+                "cod_pct": 0.0,
+                "avg_price_vnd": 0,
+            },
+            "shoe_type_stats": [],
+            "groups": {},
+            "return_rate_hist": {"labels": [], "not_returned": [], "returned": [], "return_rate_pct": []},
+            "pearson_with_returned": [],
+            "correlation_matrix": {"keys": [], "labels": [], "matrix": []},
+            "numeric_summary": [],
+        }
+
+    ret_sum = int(df["returned"].sum())
+    ret_rate = float(df["returned"].mean()) * 100.0
+    mismatch_pct = float((df["size_diff"] >= 1).mean()) * 100.0
+    cod_pct = float((df["payment_method"] == "COD").mean()) * 100.0
+    avg_price = int(round(float(df["order_price"].mean())))
+
+    shoe_stats = _group_return_stats(df, df["shoe_type"])
+    size_diff_bucket = np.where(
+        df["size_diff"] == 0,
+        "0 (Đúng size)",
+        np.where(df["size_diff"] == 1, "1 (Lệch 1 size)", "2+ (Lệch ≥2 size)"),
+    )
+    pay_display = df["payment_method"].map(lambda x: PAYMENT_SHORT.get(str(x), str(x)))
+    rating_bucket = pd.cut(
+        df["product_rating"].astype(float),
+        bins=[0.0, 3.5, 4.0, 4.5, 5.1],
+        labels=["< 3.5 ★", "3.5–4.0 ★", "4.0–4.5 ★", "4.5–5.0 ★"],
+        right=False,
+    ).astype(str)
+    is_new_lbl = np.where(df["is_new_customer"] == 1, "Khách mới (≤2 đơn)", "Khách quen (>2 đơn)")
+    same_lbl = np.where(df["bought_same_model"] == 1, "Đã từng mua mẫu này", "Chưa từng mua mẫu này")
+    disc_lbl = df["discount_pct"].astype(int).astype(str) + "%"
+    disc_order = [f"{v}%" for v in sorted(df["discount_pct"].astype(int).unique().tolist())]
+
+    groups = {
+        "size_diff": _group_return_stats(df, pd.Series(size_diff_bucket, index=df.index), ["0 (Đúng size)", "1 (Lệch 1 size)", "2+ (Lệch ≥2 size)"]),
+        "payment_method": _group_return_stats(df, pay_display),
+        "product_rating": _group_return_stats(df, rating_bucket, ["< 3.5 ★", "3.5–4.0 ★", "4.0–4.5 ★", "4.5–5.0 ★"]),
+        "is_new_customer": _group_return_stats(df, pd.Series(is_new_lbl, index=df.index), ["Khách quen (>2 đơn)", "Khách mới (≤2 đơn)"]),
+        "bought_same_model": _group_return_stats(df, pd.Series(same_lbl, index=df.index), ["Chưa từng mua mẫu này", "Đã từng mua mẫu này"]),
+        "discount_pct": _group_return_stats(df, disc_lbl, disc_order),
+        "order_month": _group_return_stats(df, df["order_month"], ["T1", "T2", "T3", "T4", "T5", "T6"]),
+    }
+
+    # Histogram 10 khoảng tỷ lệ hoàn lịch sử [0..100%] tách Hoàn vs Không hoàn
+    edges = np.linspace(0.0, 1.0, 11)
+    r_vals = df["customer_return_rate"].to_numpy(dtype=float)
+    y_vals = df["returned"].to_numpy(dtype=int)
+    c0, _ = np.histogram(r_vals[y_vals == 0], bins=edges)
+    c1, _ = np.histogram(r_vals[y_vals == 1], bins=edges)
+    hist_labels = [f"{int(edges[i] * 100)}–{int(edges[i + 1] * 100)}%" for i in range(10)]
+    hist_rates = [
+        round(float(c1[i]) / max(1, int(c0[i] + c1[i])) * 100.0, 1) if (c0[i] + c1[i]) > 0 else 0.0
+        for i in range(10)
+    ]
+
+    # Tương quan Pearson với biến mục tiêu & ma trận tương quan
+    corr_cols = [c for c in _VIZ_NUM_COLS if c in df.columns] + ["returned"]
+    corr_df = df[corr_cols].astype(float).corr().fillna(0.0)
+    pearson_rows = []
+    num_summary = []
+    for col in _VIZ_NUM_COLS:
+        if col not in df.columns:
+            continue
+        s = df[col].astype(float)
+        r_val = float(corr_df.loc[col, "returned"]) if "returned" in corr_df.columns else 0.0
+        if not np.isfinite(r_val):
+            r_val = 0.0
+        pearson_rows.append(
+            {
+                "key": col,
+                "label": FEATURE_LABELS.get(col, col),
+                "r": round(r_val, 3),
+            }
+        )
+        num_summary.append(
+            {
+                "key": col,
+                "label": FEATURE_LABELS.get(col, col),
+                "mean": round(float(s.mean()), 3),
+                "std": round(float(s.std(ddof=1)) if n_rows > 1 else 0.0, 3),
+                "min": round(float(s.min()), 3),
+                "q25": round(float(s.quantile(0.25)), 3),
+                "median": round(float(s.median()), 3),
+                "q75": round(float(s.quantile(0.75)), 3),
+                "max": round(float(s.max()), 3),
+                "r": round(r_val, 3),
+            }
+        )
+    pearson_rows.sort(key=lambda item: abs(item["r"]), reverse=True)
+
+    return {
+        "dataset": dataset_key,
+        "shoe_type": shoe_type,
+        "payment_method": payment_method,
+        "kpis": {
+            "total": n_rows,
+            "returned_count": ret_sum,
+            "return_rate_pct": round(ret_rate, 1),
+            "size_mismatch_pct": round(mismatch_pct, 1),
+            "cod_pct": round(cod_pct, 1),
+            "avg_price_vnd": avg_price,
+        },
+        "shoe_type_stats": shoe_stats,
+        "groups": groups,
+        "return_rate_hist": {
+            "labels": hist_labels,
+            "not_returned": [int(x) for x in c0],
+            "returned": [int(x) for x in c1],
+            "return_rate_pct": hist_rates,
+        },
+        "pearson_with_returned": pearson_rows,
+        "correlation_matrix": {
+            "keys": corr_cols,
+            "labels": [_VIZ_SHORT_LABELS.get(c, c) for c in corr_cols],
+            "matrix": [[round(float(v), 2) for v in row] for row in corr_df.to_numpy()],
+        },
+        "numeric_summary": num_summary,
     }
 
 
@@ -448,6 +691,9 @@ def api_predict_csv():
         elif quick_source == "final_1000" and TEST_CSV_PATH.exists():
             raw_df = pd.read_csv(TEST_CSV_PATH)
             source_label = "1.000 đơn Final Holdout (test.csv)"
+        elif quick_source == "legacy_20" and LEGACY_SAMPLE_PATH.exists():
+            raw_df = pd.read_csv(LEGACY_SAMPLE_PATH)
+            source_label = "20 đơn mẫu 9 cột (shoe-return-risk)"
         else:
             raw_df = pd.read_csv(SAMPLE_CSV_PATH)
             source_label = "20 đơn mẫu (sample_20_orders.csv)"
@@ -494,6 +740,9 @@ def api_predict_csv():
         results.sort(key=lambda r: r["probability_pct"], reverse=True)
         n_high = sum(1 for r in results if r["label"] == 1)
         n_ood = sum(1 for r in results if r["is_ood"])
+        tier_counts = {"Cao": 0, "Trung bình": 0, "Thấp": 0}
+        for r in results:
+            tier_counts[r["tier"]] = tier_counts.get(r["tier"], 0) + 1
 
         return jsonify(
             {
@@ -505,6 +754,7 @@ def api_predict_csv():
                 "high_risk_count": n_high,
                 "safe_count": len(results) - n_high,
                 "ood_count": n_ood,
+                "tier_counts": tier_counts,
                 "notes": auto_notes,
                 "results": results,
             }
@@ -619,6 +869,14 @@ def api_simulate_roi():
     roi["before_returns_fmt"] = format_vn_int(roi["before_returns"])
     roi["after_returns_fmt"] = format_vn_int(roi["after_returns"])
     return jsonify(roi)
+
+
+@app.route("/api/viz_data")
+def api_viz_data():
+    dataset = (request.args.get("dataset") or "raw").strip().lower()
+    shoe_type = (request.args.get("shoe_type") or "all").strip()
+    payment_method = (request.args.get("payment_method") or "all").strip()
+    return jsonify(_compute_viz_payload(dataset, shoe_type, payment_method))
 
 
 if __name__ == "__main__":

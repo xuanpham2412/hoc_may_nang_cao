@@ -24,7 +24,7 @@ py -3.11 -m venv .venv
 - `train_model.py`: sinh dữ liệu mô phỏng đặc thù ngành giày (`3.000` mẫu `seed=42` + `1.000` Final Holdout `seed=20261210` + `20` đơn mẫu CSV/Excel), tối ưu siêu tham số `CatBoost / XGBoost / LightGBM` bằng Optuna trên Validation, huấn luyện 6 mô hình (`CatBoost`, `XGBoost`, `LightGBM`, `Random Forest`, `MLP`, `Logistic Regression`), lưu artifact & `models/verification.json`.
 - `run_revision_experiments.py`: chạy đánh giá bổ sung (EDA theo tháng & nguyên nhân hoàn, Perceptron, Oracle, Class Weight/SMOTE, Sandbox MLP NumPy thuần + Gradient Check, Bootstrap 95%, Global SHAP) vào `models/revision_results.json`.
 
-## Cấu trúc thư mục & Giao diện 3 Tab gọn nhẹ
+## Cấu trúc thư mục & Giao diện 4 Tab gọn nhẹ
 
 ```text
 demo/
@@ -44,6 +44,7 @@ demo/
 └── tests/verify_shoeguard.py     # Bộ kiểm thử tự động & Flask test_client E2E
 ```
 
-1. **Tab 1 — Dự đoán đơn hàng:** Chọn nhanh kịch bản/đơn mẫu (`DH001..DH020`), chọn mô hình, mở rộng chỉnh thử 13 thông số, xem xác suất, thanh đo, cảnh báo OOD, đề xuất xử lý, **Top yếu tố SHAP cục bộ**, đối chiếu 6 mô hình và bảng sàng lọc lô `.csv`/`.xlsx` (xếp nguy cơ cao lên đầu, nhấn 1 dòng để xem chi tiết, xuất CSV/Excel).
-2. **Tab 2 — Đánh giá mô hình:** 3 KPI chống rò rỉ, bảng so sánh 6 mô hình + Perceptron trên `1.000` Final Holdout, biểu đồ Train/Val Loss + **Huấn luyện lại MLP NumPy**, **Ma trận nhầm lẫn kéo thanh trượt ngưỡng `θ` sống**, và mục xem thêm Global SHAP / Optuna.
+1. **Tab 1 — Dự đoán đơn hàng:** Chọn nhanh kịch bản/đơn mẫu (`DH001..DH020`), chọn mô hình, mở rộng chỉnh thử 13 thông số, xem xác suất, thanh đo, phân tầng ưu tiên (`Thấp / Trung bình / Cao`), cảnh báo OOD, yếu tố bảo vệ, đề xuất xử lý, **Top yếu tố SHAP cục bộ**, đối chiếu 3 mô hình, **phân tích giả định What-If (thử thay đổi 1 yếu tố)** và bảng sàng lọc lô `.csv`/`.xlsx` kèm biểu đồ phân bố mức rủi ro, lọc theo mức & sắp xếp (hỗ trợ cả bộ 20 đơn 9 cột từ `shoe-return-risk`).
+2. **Tab 2 — Đánh giá mô hình:** 3 KPI chống rò rỉ, bảng so sánh 3 mô hình chọn lọc trên `1.000` Final Holdout, biểu đồ Train/Val Loss + **Huấn luyện lại MLP NumPy**, **Ma trận nhầm lẫn kéo thanh trượt ngưỡng `θ` sống**, và mục xem thêm **Ý nghĩa các chỉ số & Đối chiếu đầy đủ 6 mô hình + bản gốc `shoe-return-risk`**, Global SHAP / Optuna.
 3. **Tab 3 — Tổng quan & ROI:** 4 KPI kinh doanh mô phỏng, biểu đồ tỷ lệ hoàn theo tháng `T1–T6`, nguyên nhân hoàn trả (hậu kiểm, loại khỏi đầu vào mô hình), và **Bộ mô phỏng hiệu quả kinh tế (ROI)** kèm lưu ý kiểm chứng bằng A/B Testing.
+4. **Tab 4 — Trực quan hóa dữ liệu:** Khám phá trực tiếp dữ liệu theo từng tập (`Gốc 3.000`, `Train`, `Validation`, `Holdout`, `Toàn bộ 4.000`), lọc theo loại giày & phương thức thanh toán, xem biểu đồ **Số đơn & Tỷ lệ hoàn theo Loại giày**, **Tỷ lệ hoàn theo nhóm đặc trưng** (chênh lệch size, thanh toán, đánh giá ★, khách mới, mua lại mẫu, giảm giá, tháng), **Phân bố tỷ lệ hoàn lịch sử**, **Tương quan Pearson**, **Ma trận tương quan (Heatmap)** và bảng thống kê mô tả.

@@ -13,3 +13,4 @@ Thư mục này chứa sẵn 9 tệp mẫu đa dạng phục vụ trình diễn 
 | `07_lo_lon_100_don.xlsx` | 100 | Lô lớn 100 đơn Excel sinh độc lập để kiểm thử tốc độ xử lý hàng loạt. |
 | `08_kiem_thu_ood_canh_bao_8.csv` | 8 | Gồm các đơn hợp lệ cú pháp nhưng ngoài miền Train (giá 8,5 triệu, 320 km, size 45, 0 đơn trước mà hoàn 60%...) — dùng test cơ chế **cảnh báo OOD** khi hội đồng hỏi. |
 | `09_du_lieu_loi_validation.csv` | 3 | File cố tình sai logic (`size_diff` không khớp hiệu hai size) để kiểm thử thông báo lỗi tiếng Việt an toàn, không crash hệ thống. |
+| `10_don_shoe_return_risk_20.csv` | 20 | Bộ 20 đơn mẫu gốc từ bản demo `shoe-return-risk` (schema 9 cột cũ không có `order_id`), chứng minh khả năng hợp nhất và tự động nâng cấp lên schema 13 đặc trưng. |

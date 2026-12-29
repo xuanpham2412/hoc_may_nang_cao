@@ -9,14 +9,36 @@
 <body>
   <header class="topbar">
     <div class="wrap topbar-inner">
-      <div>
-        <h1>Dự đoán Rủi ro Hoàn trả Đơn hàng Giày — ShoeGuard</h1>
-        <p>Mô hình chính: <strong>{{ summary.primary_model }}</strong> (θ* = {{ "%.2f"|format(summary.primary_threshold) }}) • Đối chiếu: CatBoost, XGBoost &amp; Random Forest • Giải thích SHAP</p>
+      <div class="brand-row">
+        <div class="brand-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-kicker">Nhóm 17 · Học máy nâng cao · Decision Support</div>
+          <h1>ShoeGuard — Dự đoán Rủi ro Hoàn trả Đơn hàng Giày</h1>
+          <p>Mô hình chính: <strong>{{ summary.primary_model }}</strong> (θ* = {{ "%.2f"|format(summary.primary_threshold) }}) • Đối chiếu: CatBoost, XGBoost &amp; Random Forest • Giải thích SHAP</p>
+        </div>
       </div>
       <nav class="tabs">
-        <button class="tab-btn active" onclick="switchTab('tab-predict', this)">1. Dự đoán đơn hàng</button>
-        <button class="tab-btn" onclick="switchTab('tab-eval', this)">2. Đánh giá mô hình</button>
-        <button class="tab-btn" onclick="switchTab('tab-roi', this)">3. Tổng quan &amp; ROI</button>
+        <button class="tab-btn active" onclick="switchTab('tab-predict', this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          1. Dự đoán đơn hàng
+        </button>
+        <button class="tab-btn" onclick="switchTab('tab-eval', this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+          2. Đánh giá mô hình
+        </button>
+        <button class="tab-btn" onclick="switchTab('tab-roi', this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+          3. Tổng quan &amp; ROI
+        </button>
+        <button class="tab-btn" onclick="switchTab('tab-viz', this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><rect x="7" y="10" width="3" height="7" rx="1"/><rect x="12" y="6" width="3" height="11" rx="1"/><rect x="17" y="13" width="3" height="4" rx="1"/></svg>
+          4. Trực quan hóa dữ liệu
+        </button>
       </nav>
     </div>
   </header>
@@ -117,14 +139,24 @@
           </div>
           <div class="res-score">
             <span class="prob-big" id="res_prob">--%</span>
+            <span id="res_tier_pill" class="tier-pill">--</span>
             <span class="res-sub" id="res_formula">--</span>
           </div>
         </div>
         <div class="bar-track"><div id="gauge_fill" class="bar-fill"></div></div>
         <div class="warn-wrap">
-          <div class="warn-label">Các yếu tố cảnh báo &amp; nhận diện rủi ro:</div>
-          <ul id="warn_list" class="warn-list"></ul>
+          <div class="signal-cols">
+            <div>
+              <div class="warn-label">Các yếu tố cảnh báo &amp; nhận diện rủi ro:</div>
+              <ul id="warn_list" class="warn-list"></ul>
+            </div>
+            <div id="prot_wrap" style="display:none;">
+              <div class="warn-label" style="color:#047857;">Yếu tố bảo vệ (giảm rủi ro):</div>
+              <ul id="prot_list" class="warn-list prot-list"></ul>
+            </div>
+          </div>
           <div class="action-line"><strong>Đề xuất xử lý:</strong> <span id="res_action">--</span></div>
+          <div class="muted" style="margin-top:6px;">Ngưỡng phân loại mô hình: <strong id="res_thr_ref">--</strong> • Phân tầng ưu tiên CSKH: Thấp &lt; 35%, Trung bình 35–65%, Cao ≥ 65%.</div>
         </div>
 
         <div class="shap-box">
@@ -135,6 +167,54 @@
           <div id="shap_rows" class="shap-rows"></div>
           <div id="cmp_pills" class="cmp-pills"></div>
         </div>
+
+        <details id="whatif_panel" class="whatif-panel">
+          <summary>Thử thay đổi một yếu tố để so sánh (What-If)</summary>
+          <div class="whatif-body">
+            <div class="whatif-controls">
+              <div class="field" style="min-width:210px; flex:1;">
+                <label for="wi_feature">Yếu tố muốn thay đổi</label>
+                <select id="wi_feature" onchange="renderWhatIfControl()">
+                  <option value="customer_return_rate">Tỷ lệ hoàn trước đây (%)</option>
+                  <option value="ordered_size">Size đặt mua</option>
+                  <option value="usual_size">Size thường dùng</option>
+                  <option value="payment_method">Hình thức thanh toán</option>
+                  <option value="shoe_type">Loại giày</option>
+                  <option value="customer_past_orders">Số đơn đã mua trước đây</option>
+                  <option value="shipping_km">Khoảng cách giao hàng (km)</option>
+                  <option value="discount_pct">Mức giảm giá (%)</option>
+                  <option value="order_price">Giá trị đơn hàng (VNĐ)</option>
+                  <option value="product_rating">Đánh giá sản phẩm (1–5 ★)</option>
+                  <option value="bought_same_model">Đã mua cùng mẫu giày</option>
+                </select>
+              </div>
+              <div class="field" style="min-width:240px; flex:1.3;" id="wi_control_wrap">
+                <label for="wi_value">Giá trị trong kịch bản</label>
+                <div id="wi_control_slot"></div>
+              </div>
+              <div class="row-gap" style="align-self:end;">
+                <button type="button" class="btn-outline" id="btn_wi_apply" onclick="applyWhatIfToForm()">Áp dụng vào đơn chính</button>
+              </div>
+            </div>
+            <div class="whatif-compare">
+              <div class="wi-box">
+                <span class="k">Đơn ban đầu</span>
+                <strong class="v" id="wi_base_prob">--%</strong>
+                <span class="s" id="wi_base_meta">--</span>
+              </div>
+              <div class="wi-arrow">→</div>
+              <div class="wi-box wi-box-scen">
+                <span class="k" id="wi_scen_label">Kịch bản</span>
+                <div class="row-gap">
+                  <strong class="v" id="wi_scen_prob">--%</strong>
+                  <span id="wi_delta_badge" class="wi-delta">--</span>
+                </div>
+                <span class="s" id="wi_scen_meta">--</span>
+              </div>
+            </div>
+            <p class="muted" style="margin-top:8px;">Chỉ thay đổi yếu tố đã chọn; các thông số khác giữ nguyên theo đơn ban đầu (số đơn trước tự cập nhật trạng thái khách mới ≤2 đơn; size tự cập nhật chênh lệch size). Đây là so sánh theo mô hình, không phải quan hệ nhân quả.</p>
+          </div>
+        </details>
       </div>
 
       <!-- BẢNG SÀNG LỌC HÀNG LOẠT -->
@@ -147,15 +227,35 @@
           <div class="row-gap">
             <select id="batch_filter" onchange="renderBatchTable()" style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12.5px;">
               <option value="all">Tất cả đơn</option>
-              <option value="high">Chỉ đơn nguy cơ (≥ θ)</option>
+              <option value="high">Chỉ đơn cảnh báo (≥ θ*)</option>
+              <option value="tier_high">Rủi ro Cao (≥ 65%)</option>
+              <option value="tier_med">Rủi ro Trung bình (35–65%)</option>
+              <option value="tier_low">Rủi ro Thấp (&lt; 35%)</option>
               <option value="ood">Chỉ đơn OOD</option>
             </select>
+            <select id="batch_sort" onchange="renderBatchTable()" style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12.5px;">
+              <option value="desc">Xác suất cao → thấp</option>
+              <option value="asc">Xác suất thấp → cao</option>
+            </select>
             <button type="button" class="btn-outline" onclick="loadQuickSource('sample_20')">20 đơn mẫu</button>
+            <button type="button" class="btn-outline" onclick="loadQuickSource('legacy_20')">20 đơn (9 cột cũ)</button>
             <button type="button" class="btn-outline" onclick="loadQuickSource('final_1000')">1.000 Holdout</button>
             <a class="mini-link" onclick="exportBatch('csv')">Xuất CSV</a>
             <a class="mini-link" onclick="exportBatch('xlsx')">Xuất Excel</a>
           </div>
         </div>
+        <div id="batch_analytics" class="batch-analytics" style="display:none;">
+          <div class="batch-kpis">
+            <div class="bkpi"><span>Số đơn phân tích</span><strong id="bk_total">--</strong></div>
+            <div class="bkpi"><span>Rủi ro cao (≥ 65%)</span><strong id="bk_high" style="color:#b91c1c;">--</strong></div>
+            <div class="bkpi"><span>Tỷ lệ rủi ro cao</span><strong id="bk_rate" style="color:#b91c1c;">--</strong></div>
+          </div>
+          <div class="batch-dist">
+            <div class="warn-label" style="margin-bottom:5px;">Phân bố mức rủi ro dự đoán</div>
+            <div id="batch_dist_bars" class="dist-rows"></div>
+          </div>
+        </div>
+        <div id="batch_view_count" class="muted" style="margin-bottom:8px;"></div>
         <div class="table-wrap">
           <table class="tbl">
             <thead>
@@ -277,10 +377,10 @@
             <input type="range" id="f_thr" min="0.10" max="0.80" step="0.01" value="{{ "%.2f"|format(summary.primary_threshold) }}" oninput="updateConfusionMatrix()" />
           </div>
           <div class="cm-grid">
-            <div class="cm tn"><strong id="cm_tn">--</strong>TN (Đúng không hoàn)</div>
-            <div class="cm fp"><strong id="cm_fp">--</strong>FP (Cảnh báo nhầm)</div>
-            <div class="cm fn"><strong id="cm_fn">--</strong>FN (Bỏ sót hoàn)</div>
-            <div class="cm tp"><strong id="cm_tp">--</strong>TP (Bắt đúng hoàn)</div>
+            <div class="cm tn"><strong id="cm_tn">--</strong>TN (Nhận đúng: không hoàn)</div>
+            <div class="cm fp"><strong id="cm_fp">--</strong>FP (Báo nhầm là hoàn)</div>
+            <div class="cm fn"><strong id="cm_fn">--</strong>FN (Bỏ sót đơn hoàn)</div>
+            <div class="cm tp"><strong id="cm_tp">--</strong>TP (Phát hiện đúng đơn hoàn)</div>
           </div>
           <div class="mini-kpis">
             <div><span>Accuracy</span><strong id="k_acc">--</strong></div>
@@ -290,6 +390,63 @@
           </div>
         </div>
       </div>
+
+      <details class="card">
+        <summary style="cursor:pointer;font-size:13.5px;font-weight:700;color:#0f2942;">Xem thêm: Ý nghĩa các chỉ số &amp; Đối chiếu đầy đủ 6 mô hình với bản gốc shoe-return-risk</summary>
+        <div class="metric-guide" style="margin-top:12px;">
+          <div class="warn-label">Ý nghĩa các chỉ số đánh giá</div>
+          <ul class="warn-list">
+            <li><strong>ROC-AUC:</strong> khả năng xếp đơn có hoàn lên trên đơn không hoàn trên toàn dải ngưỡng.</li>
+            <li><strong>PR-AUC:</strong> độ chính xác trung bình theo đường cong Precision-Recall (nhạy với lớp thiểu số đơn hoàn).</li>
+            <li><strong>Precision:</strong> trong số đơn mô hình cảnh báo sẽ hoàn, tỷ lệ cảnh báo đúng.</li>
+            <li><strong>Recall:</strong> trong số đơn thực tế bị hoàn, tỷ lệ mô hình phát hiện được (tránh bỏ sót FN).</li>
+            <li><strong>F1-Score:</strong> trung bình điều hòa cân bằng giữa Precision và Recall tại ngưỡng quyết định θ.</li>
+          </ul>
+        </div>
+        <div class="table-wrap" style="margin-top:14px;">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th style="text-align:left;">Phiên bản / Thuật toán</th>
+                <th>Ngưỡng</th>
+                <th>Accuracy</th>
+                <th>Precision</th>
+                <th>Recall</th>
+                <th>F1-Score</th>
+                <th>ROC-AUC</th>
+                <th>FN (Bỏ sót)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in summary.all_model_rows %}
+              <tr class="{% if r.highlight %}row-hi{% endif %}">
+                <td style="text-align:left;">{{ r.name }} (13 đặc trưng)</td>
+                <td>{{ "%.2f"|format(r.threshold) }}</td>
+                <td>{{ r.accuracy }}%</td>
+                <td>{{ r.precision }}%</td>
+                <td>{{ r.recall }}%</td>
+                <td>{{ r.f1 }}%</td>
+                <td><strong>{{ "%.4f"|format(r.roc_auc) }}</strong></td>
+                <td>{{ r.fn }}</td>
+              </tr>
+              {% endfor %}
+              {% if summary.legacy_baseline %}
+              <tr style="background:#fffbeb;">
+                <td style="text-align:left;">{{ summary.legacy_baseline.name }} ({{ summary.legacy_baseline.test_rows }} mẫu test)</td>
+                <td>{{ "%.2f"|format(summary.legacy_baseline.threshold) }}</td>
+                <td>{{ summary.legacy_baseline.accuracy }}%</td>
+                <td>{{ summary.legacy_baseline.precision }}%</td>
+                <td>{{ summary.legacy_baseline.recall }}%</td>
+                <td>{{ summary.legacy_baseline.f1 }}%</td>
+                <td><strong>{{ "%.4f"|format(summary.legacy_baseline.roc_auc) }}</strong></td>
+                <td>{{ summary.legacy_baseline.fn }}</td>
+              </tr>
+              {% endif %}
+            </tbody>
+          </table>
+        </div>
+        <p class="muted" style="margin-top:10px;">Các chỉ số trên được tính trên dữ liệu mô phỏng trong project để minh họa sự nâng cấp từ bản cơ sở 9 cột (Logistic Regression, θ = 0.50) lên hệ thống 13 đặc trưng và tối ưu ngưỡng θ*. Chúng chưa đại diện cho hiệu năng khi dùng dữ liệu bán hàng thực tế.</p>
+      </details>
 
       <details class="card">
         <summary style="cursor:pointer;font-size:13.5px;font-weight:700;color:#0f2942;">Xem thêm: Global SHAP (Top đặc trưng toàn cục) &amp; Tham số Optuna</summary>
@@ -411,6 +568,145 @@
           <strong>Lưu ý học thuật:</strong> Khả năng dự đoán đúng của mô hình không đồng nghĩa trực tiếp với khả năng ngăn chặn hoàn trả; hiệu quả tiết kiệm thực tế cần kiểm chứng qua thử nghiệm đối chứng (A/B Testing).
         </p>
       </div>
+    </section>
+
+    <!-- ==================== TAB 4: TRỰC QUAN HÓA DỮ LIỆU (EDA) ==================== -->
+    <section id="tab-viz" class="tab-pane">
+      <div class="card">
+        <div class="toolbar">
+          <div class="field" style="flex:1.2; min-width:210px;">
+            <label for="viz_dataset">Tập dữ liệu trực quan</label>
+            <select id="viz_dataset" onchange="loadVizData()">
+              <option value="raw" selected>Dữ liệu gốc (3.000 đơn mô phỏng)</option>
+              <option value="train">Tập Train (1.800 đơn)</option>
+              <option value="val">Tập Validation (600 đơn)</option>
+              <option value="test">Tập Final Holdout (1.000 đơn)</option>
+              <option value="all">Toàn bộ (4.000 đơn gốc + Holdout)</option>
+            </select>
+          </div>
+          <div class="field" style="flex:0.9; min-width:160px;">
+            <label for="viz_shoe_type">Lọc theo loại giày</label>
+            <select id="viz_shoe_type" onchange="loadVizData()">
+              <option value="all">Tất cả loại giày</option>
+              <option value="Sneaker">Sneaker</option>
+              <option value="Sandals">Sandals</option>
+              <option value="Boots">Boots</option>
+              <option value="Loafers">Loafers</option>
+              <option value="Running">Running</option>
+            </select>
+          </div>
+          <div class="field" style="flex:0.9; min-width:160px;">
+            <label for="viz_payment">Lọc theo thanh toán</label>
+            <select id="viz_payment" onchange="loadVizData()">
+              <option value="all">Tất cả phương thức</option>
+              <option value="COD">COD (Nhận hàng)</option>
+              <option value="BankTransfer">Chuyển khoản</option>
+              <option value="EWallet">Ví điện tử</option>
+            </select>
+          </div>
+          <div class="row-gap" style="align-self:end;">
+            <button type="button" class="btn-outline" onclick="resetVizFilters()">Đặt lại bộ lọc</button>
+          </div>
+        </div>
+        <p class="muted" style="margin-top:10px;">Khám phá phân bố đơn hàng, tỷ lệ hoàn theo từng nhóm đặc trưng, phân bố lịch sử hoàn của khách và tương quan thống kê trên bộ dữ liệu mô phỏng (chưa đại diện cho dữ liệu thực tế).</p>
+      </div>
+
+      <div class="kpi-strip-4">
+        <div class="kpi-box">
+          <span class="k">Tổng số đơn (đang lọc)</span>
+          <span class="v" id="vz_total">--</span>
+          <span class="s" id="vz_scope_note">Dữ liệu gốc</span>
+        </div>
+        <div class="kpi-box">
+          <span class="k">Đơn hoàn trả</span>
+          <span class="v warn" id="vz_returned">--</span>
+          <span class="s" id="vz_ret_rate">Tỷ lệ hoàn: --%</span>
+        </div>
+        <div class="kpi-box">
+          <span class="k">Tỷ lệ đơn lệch size (≥ 1)</span>
+          <span class="v" id="vz_mismatch">--%</span>
+          <span class="s">Chênh lệch giữa size đặt &amp; size chuẩn</span>
+        </div>
+        <div class="kpi-box">
+          <span class="k">Đơn thanh toán COD · Giá TB</span>
+          <span class="v" id="vz_cod">--%</span>
+          <span class="s" id="vz_avg_price">Giá trị TB: --</span>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h2>Số đơn &amp; Tỷ lệ hoàn theo Loại giày</h2>
+            <span class="muted">Cột xanh: Số đơn · Đường cam: Tỷ lệ hoàn (%)</span>
+          </div>
+          <canvas id="vizShoeCanvas" class="chart-cv" width="460" height="250"></canvas>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Tỷ lệ hoàn theo Nhóm đặc trưng</h2>
+            <select id="viz_group_by" onchange="renderVizGroupChart()" style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12.5px;">
+              <option value="size_diff" selected>Chênh lệch size (size_diff)</option>
+              <option value="payment_method">Hình thức thanh toán</option>
+              <option value="product_rating">Đánh giá sản phẩm (★)</option>
+              <option value="is_new_customer">Khách mới vs Khách quen</option>
+              <option value="bought_same_model">Đã mua cùng mẫu</option>
+              <option value="discount_pct">Mức giảm giá (%)</option>
+              <option value="order_month">Tháng đặt hàng (T1–T6)</option>
+            </select>
+          </div>
+          <canvas id="vizGroupCanvas" class="chart-cv" width="460" height="250"></canvas>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h2>Phân bố Tỷ lệ hoàn lịch sử (Hoàn vs Không hoàn)</h2>
+            <span class="muted">Chia 10 khoảng từ 0% → 100%</span>
+          </div>
+          <canvas id="vizHistCanvas" class="chart-cv" width="460" height="250"></canvas>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Tương quan Pearson (r) với Rủi ro Hoàn đơn</h2>
+            <span class="muted">Đỏ: Tăng rủi ro · Xanh: Giảm rủi ro</span>
+          </div>
+          <canvas id="vizCorrCanvas" class="chart-cv" width="460" height="250"></canvas>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Ma trận Tương quan Biến số (Correlation Heatmap)</h2>
+          <span class="muted">Xanh dương: Tương quan âm · Đỏ: Tương quan dương · Di chuột để xem chi tiết</span>
+        </div>
+        <div id="viz_heatmap_wrap" class="heatmap-wrap"></div>
+      </div>
+
+      <details class="card">
+        <summary style="cursor:pointer;font-size:13.5px;font-weight:700;color:#0f2942;">Xem bảng Thống kê Mô tả chi tiết các biến số (Mean, Std, Min, Q25, Median, Q75, Max)</summary>
+        <div class="table-wrap" style="margin-top:12px;">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th style="text-align:left;">Đặc trưng</th>
+                <th>Mean</th>
+                <th>Std</th>
+                <th>Min</th>
+                <th>Q25</th>
+                <th>Median</th>
+                <th>Q75</th>
+                <th>Max</th>
+                <th>Pearson r</th>
+              </tr>
+            </thead>
+            <tbody id="viz_stats_tbody"></tbody>
+          </table>
+        </div>
+      </details>
     </section>
   </main>
 

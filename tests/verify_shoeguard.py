@@ -707,9 +707,17 @@ class TestFlaskWebAndAPIs(unittest.TestCase):
             "1. Dự đoán đơn hàng",
             "2. Đánh giá mô hình",
             "3. Tổng quan &amp; ROI",
+            "4. Trực quan hóa dữ liệu",
             "CatBoost",
             "XGBoost",
             "Random Forest",
+            "Thử thay đổi một yếu tố để so sánh (What-If)",
+            "Phân bố mức rủi ro dự đoán",
+            "Ý nghĩa các chỉ số",
+            "Số đơn &amp; Tỷ lệ hoàn theo Loại giày",
+            "Tỷ lệ hoàn theo Nhóm đặc trưng",
+            "Ma trận Tương quan Biến số (Correlation Heatmap)",
+            "Phân bố Tỷ lệ hoàn lịch sử (Hoàn vs Không hoàn)",
         ):
             self.assertIn(text, html)
         self.assertNotIn("<option value=\"LightGBM\">", html)
@@ -762,6 +770,16 @@ class TestFlaskWebAndAPIs(unittest.TestCase):
             d20 = b20.get_json()
             self.assertTrue(d20["ok"])
             self.assertEqual(d20["total"], 20)
+            self.assertEqual(sum(d20["tier_counts"].values()), 20)
+
+        # 1b) Legacy 20-order sample from shoe-return-risk (9-col schema auto-upgraded to 13 features)
+        blegacy = self.client.post("/api/predict_batch", data={"quick_source": "legacy_20", "model_name": "CatBoost"})
+        self.assertEqual(blegacy.status_code, 200)
+        dlegacy = blegacy.get_json()
+        self.assertTrue(dlegacy["ok"])
+        self.assertEqual(dlegacy["total"], 20)
+        self.assertEqual(sum(dlegacy["tier_counts"].values()), 20)
+        self.assertGreaterEqual(len(dlegacy["notes"]), 3)
 
         # 2) Uploaded XLSX file
         xlsx_bytes = (DATA_DIR / "sample_20_orders.xlsx").read_bytes()
@@ -824,6 +842,25 @@ class TestFlaskWebAndAPIs(unittest.TestCase):
         )
         self.assertEqual(roi.status_code, 200)
         self.assertAlmostEqual(roi.get_json()["net_monthly_savings"], 20_700_000.0, places=2)
+
+        # 6) Interactive Data Visualization API (/api/viz_data)
+        vz_raw = self.client.get("/api/viz_data?dataset=raw")
+        self.assertEqual(vz_raw.status_code, 200)
+        dvz = vz_raw.get_json()
+        self.assertEqual(dvz["kpis"]["total"], 3000)
+        self.assertEqual(len(dvz["shoe_type_stats"]), 5)
+        self.assertEqual(len(dvz["return_rate_hist"]["labels"]), 10)
+        self.assertEqual(len(dvz["correlation_matrix"]["matrix"]), 12)
+
+        vz_all = self.client.get("/api/viz_data?dataset=all&shoe_type=Boots&payment_method=COD")
+        self.assertEqual(vz_all.status_code, 200)
+        dall = vz_all.get_json()
+        self.assertGreater(dall["kpis"]["total"], 0)
+        self.assertEqual(dall["kpis"]["cod_pct"], 100.0)
+
+        vz_empty = self.client.get("/api/viz_data?dataset=raw&shoe_type=NonExistentShoe")
+        self.assertEqual(vz_empty.status_code, 200)
+        self.assertEqual(vz_empty.get_json()["kpis"]["total"], 0)
 
 
 if __name__ == "__main__":
